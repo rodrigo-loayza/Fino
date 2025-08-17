@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  # Base de datos PostgreSQL
+  postgres:
+    image: postgres:15-alpine
+    container_name: finanzas_db
+    environment:
+      POSTGRES_USER: finanzas_user
+      POSTGRES_PASSWORD: finanzas_password
+      POSTGRES_DB: finanzas_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finanzas_user -d finanzas_db"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Aplicación Next.js (desarrollo)
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: finanzas_app
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=postgresql://finanzas_user:finanzas_password@postgres:5432/finanzas_db?schema=public
+      - NODE_ENV=production
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - .:/app
+      - /app/node_modules
+    command: npm run dev
+
+  # Redis para caché (opcional)
+  redis:
+    image: redis:7-alpine
+    container_name: finanzas_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+volumes:
+  postgres_data:
+  redis_data:

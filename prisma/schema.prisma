@@ -1,0 +1,272 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Persona {
+  id                   Int      @id @default(autoincrement())
+  nombre               String   @db.VarChar(100)
+  esUsuarioPrincipal   Boolean  @default(false) @map("es_usuario_principal")
+  createdAt            DateTime @default(now()) @map("created_at")
+  
+  // Relations
+  cuentas              Cuenta[]
+  tarjetasCredito      TarjetaCredito[] @relation("PersonaTarjetas")
+  transaccionesCompartidas TransaccionCompartida[]
+  
+  @@map("personas")
+}
+
+model TipoCuenta {
+  id          Int      @id @default(autoincrement())
+  nombre      String   @db.VarChar(50)
+  descripcion String?  @db.Text
+  
+  // Relations
+  cuentas     Cuenta[]
+  
+  @@map("tipos_cuenta")
+}
+
+model Cuenta {
+  id            Int         @id @default(autoincrement())
+  personaId     Int         @map("persona_id")
+  tipoCuentaId  Int         @map("tipo_cuenta_id")
+  nombre        String      @db.VarChar(100)
+  saldoActual   Decimal     @default(0) @db.Decimal(12,2) @map("saldo_actual")
+  activa        Boolean     @default(true)
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at")
+  
+  // Relations
+  persona       Persona     @relation(fields: [personaId], references: [id])
+  tipoCuenta    TipoCuenta  @relation(fields: [tipoCuentaId], references: [id])
+  transacciones Transaccion[]
+  suscripciones Suscripcion[]
+  ingresos      Ingreso[]
+  pagosDeuda    PagoDeuda[]
+  aportesOrigen AporteMeta[] @relation("CuentaOrigen")
+  metasAhorro   MetaAhorro[] @relation("CuentaAhorro")
+  
+  @@map("cuentas")
+}
+
+model TarjetaCredito {
+  id               Int         @id @default(autoincrement())
+  personaId        Int         @map("persona_id")
+  nombre           String      @db.VarChar(100)
+  limiteCredito    Decimal?    @db.Decimal(12,2) @map("limite_credito")
+  saldoActual      Decimal     @default(0) @db.Decimal(12,2) @map("saldo_actual")
+  diaFacturacion   Int?        @map("dia_facturacion")
+  diaPago          Int?        @map("dia_pago")
+  activa           Boolean     @default(true)
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @default(now()) @updatedAt @map("updated_at")
+  
+  // Relations
+  persona          Persona     @relation("PersonaTarjetas", fields: [personaId], references: [id])
+  transacciones    Transaccion[]
+  suscripciones    Suscripcion[]
+  
+  @@map("tarjetas_credito")
+}
+
+model Categoria {
+  id               Int         @id @default(autoincrement())
+  nombre           String      @db.VarChar(100)
+  categoriaPadreId Int?        @map("categoria_padre_id")
+  color            String?     @db.VarChar(7)
+  descripcion      String?     @db.Text
+  activa           Boolean     @default(true)
+  
+  // Relations
+  categoriaPadre   Categoria?  @relation("CategoriaHijos", fields: [categoriaPadreId], references: [id])
+  categoriaHijos   Categoria[] @relation("CategoriaHijos")
+  transacciones    Transaccion[]
+  suscripciones    Suscripcion[]
+  ingresos         Ingreso[]
+  presupuestos     Presupuesto[]
+  
+  @@map("categorias")
+}
+
+model Transaccion {
+  id                   Int      @id @default(autoincrement())
+  cuentaId             Int?     @map("cuenta_id")
+  tarjetaCreditoId     Int?     @map("tarjeta_credito_id")
+  categoriaId          Int?     @map("categoria_id")
+  tipoTransaccion      String   @db.VarChar(20) @map("tipo_transaccion")
+  monto                Decimal  @db.Decimal(12,2)
+  descripcion          String?  @db.Text
+  fechaTransaccion     DateTime @map("fecha_transaccion") @db.Date
+  notas                String?  @db.Text
+  createdAt            DateTime @default(now()) @map("created_at")
+  
+  // Relations
+  cuenta               Cuenta?           @relation(fields: [cuentaId], references: [id])
+  tarjetaCredito       TarjetaCredito?   @relation(fields: [tarjetaCreditoId], references: [id])
+  categoria            Categoria?        @relation(fields: [categoriaId], references: [id])
+  transaccionesCompartidas TransaccionCompartida[]
+  
+  @@map("transacciones")
+}
+
+model TransaccionCompartida {
+  id             Int         @id @default(autoincrement())
+  transaccionId  Int         @map("transaccion_id")
+  personaId      Int         @map("persona_id")
+  montoAsignado  Decimal     @db.Decimal(12,2) @map("monto_asignado")
+  porcentaje     Decimal?    @db.Decimal(5,2)
+  
+  // Relations
+  transaccion    Transaccion @relation(fields: [transaccionId], references: [id])
+  persona        Persona     @relation(fields: [personaId], references: [id])
+  
+  @@map("transacciones_compartidas")
+}
+
+model Deuda {
+  id               Int         @id @default(autoincrement())
+  acreedor         String      @db.VarChar(100)
+  montoOriginal    Decimal     @db.Decimal(12,2) @map("monto_original")
+  montoPendiente   Decimal     @db.Decimal(12,2) @map("monto_pendiente")
+  tasaInteres      Decimal?    @default(0) @db.Decimal(5,2) @map("tasa_interes")
+  tipoInteres      String      @default("simple") @db.VarChar(20) @map("tipo_interes")
+  fechaInicio      DateTime    @db.Date @map("fecha_inicio")
+  fechaVencimiento DateTime?   @db.Date @map("fecha_vencimiento")
+  descripcion      String?     @db.Text
+  activa           Boolean     @default(true)
+  createdAt        DateTime    @default(now()) @map("created_at")
+  
+  // Relations
+  pagos            PagoDeuda[]
+  
+  @@map("deudas")
+}
+
+model PagoDeuda {
+  id         Int      @id @default(autoincrement())
+  deudaId    Int      @map("deuda_id")
+  cuentaId   Int      @map("cuenta_id")
+  monto      Decimal  @db.Decimal(12,2)
+  fechaPago  DateTime @db.Date @map("fecha_pago")
+  notas      String?  @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+  
+  // Relations
+  deuda      Deuda    @relation(fields: [deudaId], references: [id])
+  cuenta     Cuenta   @relation(fields: [cuentaId], references: [id])
+  
+  @@map("pagos_deuda")
+}
+
+model Suscripcion {
+  id               Int             @id @default(autoincrement())
+  nombre           String          @db.VarChar(100)
+  categoriaId      Int?            @map("categoria_id")
+  cuentaId         Int?            @map("cuenta_id")
+  tarjetaCreditoId Int?            @map("tarjeta_credito_id")
+  monto            Decimal         @db.Decimal(12,2)
+  frecuencia       String          @db.VarChar(20)
+  diaCargo         Int?            @map("dia_cargo")
+  fechaInicio      DateTime        @db.Date @map("fecha_inicio")
+  fechaFin         DateTime?       @db.Date @map("fecha_fin")
+  activa           Boolean         @default(true)
+  createdAt        DateTime        @default(now()) @map("created_at")
+  
+  // Relations
+  categoria        Categoria?      @relation(fields: [categoriaId], references: [id])
+  cuenta           Cuenta?         @relation(fields: [cuentaId], references: [id])
+  tarjetaCredito   TarjetaCredito? @relation(fields: [tarjetaCreditoId], references: [id])
+  
+  @@map("suscripciones")
+}
+
+model TipoIngreso {
+  id       Int       @id @default(autoincrement())
+  nombre   String    @db.VarChar(50)
+  esFijo   Boolean   @default(false) @map("es_fijo")
+  
+  // Relations
+  ingresos Ingreso[]
+  
+  @@map("tipos_ingreso")
+}
+
+model Ingreso {
+  id              Int         @id @default(autoincrement())
+  tipoIngresoId   Int         @map("tipo_ingreso_id")
+  cuentaDestinoId Int         @map("cuenta_destino_id")
+  categoriaId     Int?        @map("categoria_id")
+  monto           Decimal     @db.Decimal(12,2)
+  descripcion     String?     @db.VarChar(200)
+  fechaIngreso    DateTime    @db.Date @map("fecha_ingreso")
+  esRecurrente    Boolean     @default(false) @map("es_recurrente")
+  frecuencia      String?     @db.VarChar(20)
+  createdAt       DateTime    @default(now()) @map("created_at")
+  
+  // Relations
+  tipoIngreso     TipoIngreso @relation(fields: [tipoIngresoId], references: [id])
+  cuentaDestino   Cuenta      @relation(fields: [cuentaDestinoId], references: [id])
+  categoria       Categoria?  @relation(fields: [categoriaId], references: [id])
+  
+  @@map("ingresos")
+}
+
+model Presupuesto {
+  id                  Int       @id @default(autoincrement())
+  categoriaId         Int       @map("categoria_id")
+  anio                Int       @map("anio")
+  mes                 Int
+  montoPresupuestado  Decimal   @db.Decimal(12,2) @map("monto_presupuestado")
+  montoGastado        Decimal   @default(0) @db.Decimal(12,2) @map("monto_gastado")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at")
+  
+  // Relations
+  categoria           Categoria @relation(fields: [categoriaId], references: [id])
+  
+  @@unique([categoriaId, anio, mes])
+  @@map("presupuestos")
+}
+
+model MetaAhorro {
+  id              Int          @id @default(autoincrement())
+  nombre          String       @db.VarChar(100)
+  descripcion     String?      @db.Text
+  montoObjetivo   Decimal      @db.Decimal(12,2) @map("monto_objetivo")
+  montoAhorrado   Decimal      @default(0) @db.Decimal(12,2) @map("monto_ahorrado")
+  fechaObjetivo   DateTime?    @db.Date @map("fecha_objetivo")
+  cuentaAhorroId  Int?         @map("cuenta_ahorro_id")
+  prioridad       Int          @default(1)
+  activa          Boolean      @default(true)
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at")
+  
+  // Relations
+  cuentaAhorro    Cuenta?      @relation("CuentaAhorro", fields: [cuentaAhorroId], references: [id])
+  aportes         AporteMeta[]
+  
+  @@map("metas_ahorro")
+}
+
+model AporteMeta {
+  id            Int        @id @default(autoincrement())
+  metaAhorroId  Int        @map("meta_ahorro_id")
+  cuentaOrigenId Int       @map("cuenta_origen_id")
+  monto         Decimal    @db.Decimal(12,2)
+  fechaAporte   DateTime   @db.Date @map("fecha_aporte")
+  notas         String?    @db.Text
+  createdAt     DateTime   @default(now()) @map("created_at")
+  
+  // Relations
+  metaAhorro    MetaAhorro @relation(fields: [metaAhorroId], references: [id])
+  cuentaOrigen  Cuenta     @relation("CuentaOrigen", fields: [cuentaOrigenId], references: [id])
+  
+  @@map("aportes_meta")
+}
